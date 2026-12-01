@@ -31,8 +31,10 @@ import {
   todayInBuenosAires,
   type CivilDate,
 } from "@/lib/sun/sun-position";
+import { VISTAS_CASA_CITRA } from "@/lib/proyectos/casa-citra-vistas";
 import { CasaCitraModelo } from "./CasaCitraModelo";
 import { CasaCitraEntorno, type Calles } from "./CasaCitraEntorno";
+import { LenteVista, LuzInterior, PanelRecorrido, RenderVista, useModoCaptura } from "./Recorrido";
 
 type CallesFile = { ways: { p: [number, number][] }[] };
 
@@ -182,6 +184,12 @@ export function CasaCitraExperience() {
   const [visible, setVisible] = useState(true);
   const frameRef = useRef<HTMLDivElement>(null);
   const reducedMotion = usePrefersReducedMotion();
+  /** Guided tour: index of the stop being shown, null outside the tour. */
+  const [parada, setParada] = useState<number | null>(null);
+  /** The camera has landed on the stop: the render may fade in. */
+  const [enParada, setEnParada] = useState(false);
+  /** `?vistas=captura`: framed 16:9 with a button to download each stop for the image model. */
+  const captura = useModoCaptura();
 
   // Real location: Google's map under the house and the descent from the sky, like Torre
   // Aldrey. Without a key (or if the map fails) the sandy ground and no descent.
@@ -253,20 +261,56 @@ export function CasaCitraExperience() {
 
   const elegirNivel = (i: number | null) => {
     saltarIntro();
+    setParada(null);
+    setEnParada(false);
     setNivel(i);
     setSelected(null);
     setHovered(null);
   };
 
+  const irAParada = useCallback(
+    (i: number) => {
+      saltarIntro();
+      const n = VISTAS_CASA_CITRA.length;
+      setParada(((i % n) + n) % n);
+      setEnParada(false);
+      setNivel(null);
+      setSelected(null);
+      setHovered(null);
+    },
+    [saltarIntro]
+  );
+
+  // Arrows move along the tour while it is open.
+  useEffect(() => {
+    if (parada === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowRight") irAParada(parada + 1);
+      else if (e.key === "ArrowLeft") irAParada(parada - 1);
+      else if (e.key === "Escape") elegirNivel(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parada, irAParada]);
+
   const planta = nivel === null ? null : PLANTAS[nivel];
   const ambiente = planta?.ambientes.find((a) => a.id === (selected ?? hovered)) ?? null;
-  const vista = vistaDeNivel(nivel, isMobile);
+  const paradaActual = parada === null ? null : VISTAS_CASA_CITRA[parada];
+  const vista: Viewpoint = paradaActual
+    ? { position: paradaActual.camara.position, target: paradaActual.camara.target }
+    : vistaDeNivel(nivel, isMobile);
   const solBajo = sol.y <= 0;
 
   return (
     <div ref={frameRef} className="overflow-hidden rounded-lg border border-border-subtle bg-surface">
       <div
-        className="relative h-[70svh] min-h-[26rem] w-full lg:h-[78svh]"
+        data-visor
+        className={cn(
+          "relative w-full",
+          // Capture mode frames the view like the render, so the download is the stop's exact picture.
+          captura ? "aspect-video" : "h-[70svh] min-h-[26rem] lg:h-[78svh]"
+        )}
         // Any drag or scroll on the view during the flight hands control to the visitor.
         onPointerDown={saltarIntro}
         onWheel={saltarIntro}
@@ -283,6 +327,8 @@ export function CasaCitraExperience() {
             powerPreference: "high-performance",
             localClippingEnabled: true,
             toneMapping: THREE.ACESFilmicToneMapping,
+            // Only to read the frame back for the capture download.
+            preserveDrawingBuffer: captura,
           }}
           onPointerMissed={() => setSelected(null)}
         >
@@ -296,6 +342,8 @@ export function CasaCitraExperience() {
           />
           <SombrasEstaticas plane={plane} sol={sol} blendRef={conMapa ? blendRef : null} />
           <Corte plane={plane} hasta={nivel === null ? SIN_CORTE : NIVELES[nivel].base + CORTE} />
+          <LenteVista parada={paradaActual} />
+          <LuzInterior parada={paradaActual} />
           <CasaCitraEntorno
             sol={sol}
             isMobile={isMobile}
@@ -356,11 +404,17 @@ export function CasaCitraExperience() {
             startFromCurrent={conMapa}
             pivotOnTarget
             target={vista}
-            targetKey={`${nivel ?? "ext"}-${isMobile}`}
-            autoRotateEnabled={nivel === null}
+            targetKey={paradaActual ? `vista-${paradaActual.id}` : `${nivel ?? "ext"}-${isMobile}`}
+            // The tour is guided: the camera only goes from stop to stop.
+            enabled={!paradaActual}
+            autoRotateEnabled={nivel === null && !paradaActual}
             autoRotateSpeed={0.35}
-            minDistance={8}
-            maxDistance={27}
+            minDistance={paradaActual ? 0.1 : 8}
+            maxDistance={paradaActual ? 200 : 27}
+            minPolarAngle={paradaActual ? 0 : undefined}
+            maxPolarAngle={paradaActual ? Math.PI : undefined}
+            transitionMs={reducedMotion ? 1 : paradaActual ? 1900 : undefined}
+            onTransitionEnd={() => setEnParada(true)}
           />
           )}
           {isMobile ? null : (
@@ -368,7 +422,10 @@ export function CasaCitraExperience() {
           )}
         </Canvas>
 
-        {conMapa && mapaListo ? <MapAttribution text={atribucion} /> : null}
+        {/* The stop's render, over the 3D once the camera has landed. */}
+        <RenderVista parada={paradaActual} visible={enParada && !captura} />
+
+        {conMapa && mapaListo && !(paradaActual && enParada) ? <MapAttribution text={atribucion} /> : null}
 
         {/* The flight: where we are, and a way out. */}
         {volando && mapaListo && visto ? (
@@ -394,19 +451,33 @@ export function CasaCitraExperience() {
         <div
           role="tablist"
           aria-label="Vista"
-          className="viewer-panel absolute top-3 left-3 flex flex-wrap gap-1 p-1 sm:top-4 sm:left-4"
+          className="viewer-panel absolute top-3 left-3 z-10 flex flex-wrap gap-1 p-1 sm:top-4 sm:left-4"
         >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={parada !== null}
+            onClick={() => (parada === null ? irAParada(0) : undefined)}
+            className={cn(
+              "rounded-md px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm",
+              parada !== null ? "bg-primary text-primary-foreground" : "text-foreground-muted hover:text-foreground"
+            )}
+          >
+            Recorrido
+          </button>
           {[{ i: null as number | null, nombre: "Exterior" }, ...NIVELES.map((n, i) => ({ i: i as number | null, nombre: n.nombre }))].map(
             ({ i, nombre }) => (
               <button
                 key={nombre}
                 type="button"
                 role="tab"
-                aria-selected={nivel === i}
+                aria-selected={parada === null && nivel === i}
                 onClick={() => elegirNivel(i)}
                 className={cn(
                   "rounded-md px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm",
-                  nivel === i ? "bg-primary text-primary-foreground" : "text-foreground-muted hover:text-foreground"
+                  parada === null && nivel === i
+                    ? "bg-primary text-primary-foreground"
+                    : "text-foreground-muted hover:text-foreground"
                 )}
               >
                 {nombre}
@@ -451,8 +522,23 @@ export function CasaCitraExperience() {
           </AnimatePresence>
         </div>
 
+        {paradaActual && parada !== null ? (
+          <PanelRecorrido
+            parada={parada}
+            enParada={enParada}
+            captura={captura}
+            onIr={irAParada}
+            onSalir={() => elegirNivel(null)}
+          />
+        ) : null}
+
         {/* Sun */}
-        <div className="viewer-panel absolute right-3 bottom-3 left-3 p-3 sm:right-auto sm:bottom-4 sm:left-4 sm:w-[22rem]">
+        <div
+          className={cn(
+            "viewer-panel absolute right-3 bottom-3 left-3 p-3 sm:right-auto sm:bottom-4 sm:left-4 sm:w-[22rem]",
+            paradaActual && "hidden"
+          )}
+        >
           <div className="flex items-center justify-between gap-2">
             <p className="label-caps text-foreground-subtle">Sol</p>
             <p className="text-xs tabular-nums text-foreground-muted">

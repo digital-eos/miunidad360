@@ -38,6 +38,13 @@ type CameraRigProps = {
    * still orbit the building rather than a spot on the ground far from it.
    */
   pivotOnTarget?: boolean;
+  /** Whether the visitor may orbit and zoom. Off for guided stops. Defaults to on. */
+  enabled?: boolean;
+  /** Called once each glide to a new `target` has landed. */
+  onTransitionEnd?: () => void;
+  /** Orbit limits; the defaults keep the camera above the ground looking down at the model. */
+  minPolarAngle?: number;
+  maxPolarAngle?: number;
 };
 
 const TRANSITION_MS = 1300;
@@ -58,7 +65,15 @@ export function CameraRig({
   startFromCurrent = false,
   transitionMs = TRANSITION_MS,
   pivotOnTarget = false,
+  enabled = true,
+  onTransitionEnd,
+  minPolarAngle = 0.25,
+  maxPolarAngle = Math.PI / 2 - 0.04,
 }: CameraRigProps) {
+  const onTransitionEndRef = useRef(onTransitionEnd);
+  useEffect(() => {
+    onTransitionEndRef.current = onTransitionEnd;
+  });
   const { camera, invalidate } = useThree();
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
 
@@ -139,8 +154,10 @@ export function CameraRig({
       camera.position.lerpVectors(transition.fromPos, transition.toPos, eased);
       controls.target.lerpVectors(transition.fromTarget, transition.toTarget, eased);
       controls.update();
-      if (progress >= 1) transition.active = false;
-      else invalidate();
+      if (progress >= 1) {
+        transition.active = false;
+        onTransitionEndRef.current?.();
+      } else invalidate();
       return;
     }
 
@@ -151,13 +168,14 @@ export function CameraRig({
   return (
     <OrbitControls
       ref={controlsRef}
+      enabled={enabled}
       enableDamping
       dampingFactor={0.08}
       autoRotateSpeed={autoRotateSpeed}
       minDistance={minDistance}
       maxDistance={maxDistance}
-      maxPolarAngle={Math.PI / 2 - 0.04}
-      minPolarAngle={0.25}
+      maxPolarAngle={maxPolarAngle}
+      minPolarAngle={minPolarAngle}
       onStart={() => {
         isDraggingRef.current = true;
         lastInteractionRef.current = performance.now();

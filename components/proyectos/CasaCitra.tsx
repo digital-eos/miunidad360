@@ -73,8 +73,8 @@ export function CasaCitra() {
                 <p className="mt-2 text-sm text-foreground-muted">{DIRECCION_FICTICIA}</p>
               </div>
               <p className="max-w-sm text-sm leading-relaxed text-foreground-muted">
-                Elegí un nivel para ver adentro y tocá un ambiente para ver sus medidas. Mové el
-                sol para ver la luz en cada estación.
+                Seguí el recorrido, de la llegada a la terraza mirador, o elegí un nivel para ver
+                adentro y tocá un ambiente para ver sus medidas.
               </p>
             </div>
             <CasaCitraCanvas />

@@ -276,3 +276,22 @@ que `.env.example`, valores de producción)
       múltiples instancias no es un límite estrictamente global.
 - [ ] Correr `npm run build` localmente (o revisar el build de Vercel) y confirmar que no hay
       errores ni warnings de tipos/lint antes de cada deploy a producción.
+
+## Recorrido guiado con renders (Casa Citra)
+
+En el visor 3D de Casa Citra, la pestaña **Recorrido** lleva la cámara por paradas fijas
+(exterior e interiores) definidas en `lib/proyectos/casa-citra-vistas.ts`. El visitante no
+gira la cámara: pasa de una parada a la otra con las flechas. Al llegar, la vista 3D se funde
+en el render de esa parada, encuadrado igual que el modelo.
+
+Para hacer el render de una parada:
+
+1. Abrí la página del proyecto con `?vistas=captura`, entrá en **Recorrido**, andá a la parada
+   y tocá **Descargar captura** (PNG de 1920×1080 desde la cámara de la parada).
+2. Pasá esa captura al modelo de imagen (Higgsfield · Nano Banana, Flux Kontext…) como imagen
+   de partida: materiales, muebles y luz, sin mover muros, aberturas ni encuadre.
+3. Guardá el resultado en `public/projects/casa-citra/vistas/<id>.webp` (16:9). El visor lo
+   detecta solo; sin archivo, la parada muestra el 3D.
+
+Si cambiás la cámara de una parada, hay que rehacer su render. Las capturas actuales están en
+`docs/rendering/casa-citra-vistas/`.
