@@ -216,6 +216,25 @@ function Plano({
   );
 }
 
+/** Name, size and note of a room, as shown in the card beside the plan. */
+function DetalleAmbiente({ planta, ambiente }: { planta: Planta; ambiente: Ambiente }) {
+  return (
+    <>
+      <p className="label-caps text-foreground-subtle">{planta.nombre}</p>
+      <p className="mt-1 font-display text-2xl leading-tight">{ambiente.nombre}</p>
+      {ambiente.medidas ? (
+        <p className="mt-2 text-sm tabular-nums text-foreground-muted">
+          {metros(ambiente.medidas[0])} × {metros(ambiente.medidas[1])} m ·{" "}
+          <span className="font-semibold text-foreground">≈ {m2(superficie(ambiente) ?? 0)}</span>
+        </p>
+      ) : null}
+      {ambiente.nota ? (
+        <p className="mt-2 text-sm leading-relaxed text-foreground-muted">{ambiente.nota}</p>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * The house's three levels as schematic plans. Hovering or tapping a room (on the plan or in
  * the list) highlights it and shows its size.
@@ -282,43 +301,44 @@ export function PlantasInteractivas({ plantas }: { plantas: Planta[] }) {
       </div>
 
       <div className="flex flex-col gap-4">
-        <div className="viewer-panel min-h-[8.5rem] p-5">
-          <AnimatePresence mode="wait" initial={false}>
-            {ambiente ? (
-              <motion.div
-                key={ambiente.id}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.2 }}
-              >
-                <p className="label-caps text-foreground-subtle">{planta.nombre}</p>
-                <p className="mt-1 font-display text-2xl leading-tight">{ambiente.nombre}</p>
-                {ambiente.medidas ? (
-                  <p className="mt-2 text-sm tabular-nums text-foreground-muted">
-                    {metros(ambiente.medidas[0])} × {metros(ambiente.medidas[1])} m ·{" "}
-                    <span className="font-semibold text-foreground">≈ {m2(superficie(ambiente) ?? 0)}</span>
+        {/* Every room's card is laid out invisibly in the same cell, so the card is always as
+            tall as its longest text: it never grows under the cursor and shifts the list. */}
+        <div className="viewer-panel grid p-5">
+          {plantas.flatMap((p) =>
+            p.ambientes.map((a) => (
+              <div key={`${p.id}-${a.id}`} aria-hidden className="invisible [grid-area:1/1]">
+                <DetalleAmbiente planta={p} ambiente={a} />
+              </div>
+            ))
+          )}
+          <div className="[grid-area:1/1]">
+            <AnimatePresence mode="wait" initial={false}>
+              {ambiente ? (
+                <motion.div
+                  key={ambiente.id}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  <DetalleAmbiente planta={planta} ambiente={ambiente} />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="vacio"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  <p className="label-caps text-foreground-subtle">{planta.nombre}</p>
+                  <p className="mt-2 text-sm leading-relaxed text-foreground-muted">
+                    Pasá el cursor o tocá un ambiente, en el plano o en la lista, para ver sus medidas.
                   </p>
-                ) : null}
-                {ambiente.nota ? (
-                  <p className="mt-2 text-sm leading-relaxed text-foreground-muted">{ambiente.nota}</p>
-                ) : null}
-              </motion.div>
-            ) : (
-              <motion.div
-                key="vacio"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.2 }}
-              >
-                <p className="label-caps text-foreground-subtle">{planta.nombre}</p>
-                <p className="mt-2 text-sm leading-relaxed text-foreground-muted">
-                  Pasá el cursor o tocá un ambiente, en el plano o en la lista, para ver sus medidas.
-                </p>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
 
         <ul className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-surface">
