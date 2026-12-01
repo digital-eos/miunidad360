@@ -11,7 +11,9 @@ import { ANCHO, PROFUNDIDAD } from "./casa-citra";
  *   2. Give that PNG to the image model (Higgsfield · Nano Banana, Flux Kontext…) as the
  *      start image and ask for materials, furniture and light, keeping walls, openings and
  *      framing exactly as they are.
- *   3. Save the result as public/projects/casa-citra/vistas/<id>.webp (16:9) and set `render`.
+ *   3. Save the result as public/projects/casa-citra/vistas/<id>.webp; the viewer finds it.
+ * A 16:9 render made this way lines up with the 3D and replaces it seamlessly. A render of any
+ * other shape (portrait, freely reframed) is shown whole as a photo over a blurred backdrop.
  * Changing a stop's camera means making its render again.
  */
 

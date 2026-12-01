@@ -7,11 +7,18 @@ import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import {
   CAPTURA,
+  VISTA_ASPECTO,
   VISTAS_CASA_CITRA,
   fovParaMarco,
   renderDe,
   type Vista,
 } from "@/lib/proyectos/casa-citra-vistas";
+
+/**
+ * A render within this much of 16:9 was made from the stop's capture: it is drawn over the 3D
+ * and lines up with it. Any other shape was framed freely, so it is shown as a photo instead.
+ */
+const TOLERANCIA_ASPECTO = 0.06;
 
 /** Field of view of the free 3D view (the Canvas default). */
 const FOV_MODELO = 35;
@@ -79,11 +86,15 @@ export function LuzInterior({ parada }: { parada: Vista | null }) {
  * The stop's render over the canvas. It is looked for at `render`, or at the stop's default
  * path: dropping the file in public/projects/casa-citra/vistas/ is enough. Without a file the
  * stop just shows the 3D.
+ *
+ * A 16:9 render made from the capture covers the canvas and lines up with the model. A render
+ * of another shape (a portrait photo, say) does not match the camera, so it is shown whole,
+ * centered over a blurred copy of itself.
  */
 export function RenderVista({ parada, visible }: { parada: Vista | null; visible: boolean }) {
   const src = parada ? (parada.render ?? renderDe(parada.id)) : null;
-  /** Renders known to load, and known to be missing. */
-  const [estado, setEstado] = useState<Record<string, "ok" | "falta">>({});
+  /** Width / height of each render that loaded; "falta" for those missing. */
+  const [estado, setEstado] = useState<Record<string, number | "falta">>({});
   /** The visitor switched back to the 3D on this render (each new stop starts on the render). */
   const [modeloEn, setModeloEn] = useState<string | null>(null);
   const verModelo = modeloEn !== null && modeloEn === src;
@@ -92,29 +103,62 @@ export function RenderVista({ parada, visible }: { parada: Vista | null; visible
   useEffect(() => {
     if (!src || estado[src]) return;
     const img = new Image();
-    img.onload = () => setEstado((e) => ({ ...e, [src]: "ok" }));
+    img.onload = () => setEstado((e) => ({ ...e, [src]: img.naturalWidth / img.naturalHeight }));
     img.onerror = () => setEstado((e) => ({ ...e, [src]: "falta" }));
     img.src = src;
   }, [src, estado]);
 
-  const hay = Boolean(src && estado[src] === "ok");
+  const aspecto = src ? estado[src] : undefined;
+  const hay = typeof aspecto === "number";
+  const alineado = hay && Math.abs(aspecto / VISTA_ASPECTO - 1) <= TOLERANCIA_ASPECTO;
   const mostrar = hay && visible && !verModelo;
 
   return (
     <>
       <AnimatePresence>
         {mostrar && src ? (
-          <motion.img
-            key={src}
-            src={src}
-            alt={parada ? `${parada.nombre}: render` : ""}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.9, ease: "easeInOut" }}
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-            draggable={false}
-          />
+          alineado ? (
+            <motion.img
+              key={src}
+              src={src}
+              alt={parada ? `${parada.nombre}: render` : ""}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.9, ease: "easeInOut" }}
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+              draggable={false}
+            />
+          ) : (
+            <motion.div
+              key={src}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.7, ease: "easeInOut" }}
+              className="pointer-events-none absolute inset-0 overflow-hidden"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- decorative backdrop */}
+              <img
+                src={src}
+                alt=""
+                aria-hidden
+                className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl brightness-[0.55]"
+                draggable={false}
+              />
+              <div className="absolute inset-0 flex items-start justify-center px-3 pt-16 pb-52 sm:items-center sm:px-6 sm:py-6">
+                <motion.img
+                  src={src}
+                  alt={parada ? `${parada.nombre}: render` : ""}
+                  initial={{ scale: 0.97 }}
+                  animate={{ scale: 1 }}
+                  transition={{ duration: 0.7, ease: "easeOut" }}
+                  className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
+                  draggable={false}
+                />
+              </div>
+            </motion.div>
+          )
         ) : null}
       </AnimatePresence>
       {hay && visible ? (
@@ -122,7 +166,7 @@ export function RenderVista({ parada, visible }: { parada: Vista | null; visible
           type="button"
           onClick={() => setModeloEn(verModelo ? null : src)}
           aria-pressed={verModelo}
-          className="viewer-panel absolute top-3 right-3 z-10 px-3 py-1.5 text-xs font-medium sm:top-4 sm:right-4"
+          className="viewer-panel absolute right-3 bottom-[13.5rem] z-10 px-3 py-1.5 text-xs font-medium sm:top-4 sm:right-4 sm:bottom-auto"
         >
           {verModelo ? "Ver render" : "Ver modelo 3D"}
         </button>
